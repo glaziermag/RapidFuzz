@@ -1,0 +1,39 @@
+name: probe-runners
+on:
+  push:
+    branches: [probe/runners-151]
+jobs:
+  isa:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-26.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: rapidfuzz/intel-sde
+          path: sde
+      - name: image
+        run: |
+          grep -E '^(VERSION=|PRETTY_NAME=)' /etc/os-release
+          echo "ImageOS=$ImageOS ImageVersion=$ImageVersion"
+          apt-config dump | grep -i variant || echo "no APT Architecture-Variants set"
+          dpkg-query -W -f='${Package} ${Version} ${Architecture} variant=${Architecture-Variant}\n' libc6 || true
+      - name: loader ISA level
+        run: |
+          readelf -n /lib64/ld-linux-x86-64.so.2 | grep -i -E 'ISA' || echo "no x86 ISA note on ld.so"
+          echo "VEX-encoded instructions in ld.so: $(objdump -d /lib64/ld-linux-x86-64.so.2 | grep -c -E '\sv(pxor|movdqu|movdqa|pcmpeqb|zeroupper|pminub|pmovmskb)\s' || true)"
+      - name: gcc default arch
+        run: |
+          gcc --version | head -1
+          gcc -Q --help=target 2>/dev/null | grep -E '^\s+-march=' || true
+          echo 'int main(void){return 0;}' > t.c && gcc t.c -o t && (readelf -n t | grep -i -E 'ISA' || echo "no x86 ISA note on a.out")
+      - name: sde on /bin/true
+        run: |
+          set +e
+          ./sde/sde -version | head -2
+          for chip in nhm wsm snb ivb hsw; do
+            ./sde/sde -$chip -- /bin/true > out.txt 2>&1; rc=$?
+            echo "sde -$chip -- /bin/true: exit=$rc $(grep -m1 -E 'SDE-ERROR' out.txt)"
+          done
