@@ -35,5 +35,5 @@ jobs:
           ./sde/sde -version | head -2
           for chip in nhm wsm snb ivb hsw; do
             ./sde/sde -$chip -- /bin/true > out.txt 2>&1; rc=$?
-            echo "sde -$chip -- /bin/true: exit=$rc $(grep -m1 -E 'SDE-ERROR' out.txt)"
+            echo "sde -$chip -- /bin/true: exit=$rc $(head -c 300 out.txt | tr '\n' ' ')"
           done
